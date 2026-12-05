@@ -41,7 +41,9 @@ main{padding-top:12px;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 .pct{color:var(--accent);white-space:nowrap}
 .topic small,.muted{color:var(--muted);font-size:13px}
 .bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:8px}
-.bar i{display:block;height:100%;background:var(--ok)}
+.bar{display:flex}.bar i{display:block;height:100%;background:var(--ok)}.bar i.l{background:var(--accent);opacity:.35}
+.legend{display:flex;gap:14px;margin-top:6px;font-size:12px;color:var(--muted)}.lg::before{content:'';display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}.lg.m::before{background:var(--ok)}.lg.l::before{background:var(--accent);opacity:.35}
+.code{width:100%;height:110px;font:12px monospace;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card);color:var(--ink);margin-bottom:10px;word-break:break-all}
 .btn{display:block;width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--accent);background:var(--accent);color:var(--on-accent);font-weight:700;margin-bottom:10px;padding:8px 12px}
 .btn.alt{background:var(--card);color:var(--accent)}
 .btn:disabled{opacity:.45}
@@ -91,8 +93,29 @@ ddt:{name:'Điều dưỡng trưởng',sub:'Quản lý khoa',icon:'📋',color:'
 const CATALOG=['xe','tutruc','vtytdm'];
 const app=document.getElementById('app'),timerEl=document.getElementById('timer');
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('ot26_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('ot26_'+k,JSON.stringify(v))}catch(e){}}};
-let group='bs',back=null,stat=store.get('stat',{}),tick=null,exam=null;
-const key=q=>q.q;
+const hash=s=>{let x=0x811c9dc5;for(const c of s){x^=c.codePointAt(0);x=Math.imul(x,0x01000193)>>>0}return x.toString(36)};
+Q.forEach(q=>q.k=hash(q.q));
+const key=q=>q.k;
+const DAY=()=>{const d=new Date();return Math.floor((d.getTime()-d.getTimezoneOffset()*6e4)/864e5)};
+const EXAM_DAY=Math.floor(Date.UTC(2027,0,8)/864e5),SESSION=40,GAP={2:3,3:7};
+let group='bs',back=null,tick=null,exam=null;
+let srs=store.get('srs',null),marks=store.get('mark',{}),today=store.get('today',{d:0,n:{}});
+if(!srs){srs={};const old=store.get('stat',{}),t=DAY();Q.forEach(q=>{if(q.q in old)srs[q.k]={b:old[q.q]===1?2:1,d:t,w:old[q.q]===1?0:1}});store.set('srs',srs)}
+const S=q=>srs[key(q)]||{b:0,d:0,w:0};
+const box=q=>S(q).b;
+const isDue=q=>{const s=S(q);return s.b>0&&s.b<4&&s.d<=DAY()};
+function newToday(){if(today.d!==DAY())today={d:DAY(),n:{}};return today.n[group]||0}
+function record(q,ok,first){
+ const t=DAY(),k=key(q),s=S(q);let n;
+ if(s.b===0){newToday();today.n[group]=(today.n[group]||0)+1;store.set('today',today)}
+ if(!ok)n={b:1,d:t+1};
+ else if(!first)return;
+ else if(s.b===0)n={b:2,d:t+GAP[2]};
+ else if(s.b<4&&s.d<=t){const b=s.b+1;n={b,d:b>=4?t:t+GAP[b]}}
+ else return;
+ n.w=(s.w||0)+(ok?0:1);srs[k]=n;store.set('srs',srs)}
+function toggleMark(q){if(marks[key(q)])delete marks[key(q)];else marks[key(q)]=1;store.set('mark',marks)}
+document.getElementById('home').onclick=()=>{if(exam&&!exam.done&&!confirm('Thoát bài thi thử? Bài làm sẽ mất.'))return;stopTimer();exam=null;back&&back()};
 const pool=()=>Q.filter(q=>q.g.includes('all')||q.g.includes(group));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -100,38 +123,70 @@ function add(p,...c){c.forEach(x=>x&&p.appendChild(x));return p}
 function btn(label,fn,cls){const b=el('button',cls||'btn',label);b.onclick=fn;return b}
 function view(title,up){app.textContent='';document.getElementById('title').textContent=title;back=up;document.getElementById('home').hidden=!up;window.scrollTo(0,0)}
 function stopTimer(){clearInterval(tick);tick=null;timerEl.textContent=''}
-document.getElementById('home').onclick=()=>{if(exam&&!exam.done&&!confirm('Thoát bài thi thử? Bài làm sẽ mất.'))return;stopTimer();exam=null;back&&back()};
-function progress(L){const d=L.filter(q=>stat[key(q)]===1).length,bar=el('div','bar'),i=el('i');i.style.width=(L.length?d*100/L.length:0)+'%';add(bar,i);return [d,bar]}
+function counts(L){const c={m:0,l:0,u:0,x:0};L.forEach(q=>{const b=box(q);if(b>=4)c.m++;else if(b===0)c.u++;else c.l++;if(b===1)c.x++});return c}
+function progress(L){const c=counts(L),bar=el('div','bar'),i=el('i'),j=el('i','l'),N=L.length||1;i.style.width=c.m*100/N+'%';j.style.width=c.l*100/N+'%';add(bar,i,j);return [c,bar]}
 const inTopics=ts=>pool().filter(q=>ts.includes(q.t));
 function card(title,small,L,color,fn,icon){
  const b=btn('',fn,'card topic'+(icon?' big':''));b.style.setProperty('--tc',color);
  if(icon)add(b,el('span','ico',icon));
  const body=el('span','body');add(body,el('b',null,title));
- if(L){const [d,bar]=progress(L);add(body,el('small',null,`${d}/${L.length} câu đã đúng`),small&&el('small','note',small),bar)}else add(body,el('small',null,small));
+ if(L){const [c,bar]=progress(L);add(body,el('small',null,`${c.m}/${L.length} đã thuộc`+(c.x?` · ${c.x} đang sai`:'')),small&&el('small','note',small),bar)}else add(body,el('small',null,small));
  add(b,body);if(!fn){b.disabled=true;b.classList.add('off')}else add(b,el('span','go','›'));return b}
+function prio(L){const t=DAY();return L.slice().sort((a,b)=>{const x=S(a),y=S(b);const r=s=>s.b===1?0:s.b>0&&s.b<4&&s.d<=t?1:s.b===0?2:s.b<4?3:4;return r(x)-r(y)||(y.w||0)-(x.w||0)||x.d-y.d})}
+function plan(){
+ const P=pool(),t=DAY(),left=EXAM_DAY-t,done=newToday();
+ const unseen=shuffle(P.filter(q=>box(q)===0)),due=prio(P.filter(isDue));
+ const quota=left>7?Math.max(10,Math.ceil((unseen.length+done)/(left-7))):0;
+ return {left,due,unseen,quota,newLeft:Math.min(unseen.length,Math.max(0,quota-done)),done}}
+function backup(){return {v:1,srs,mark:marks}}
+function restore(o){if(!o||!o.srs)throw Error('bad');let n=0;
+ for(const k in o.srs){const a=srs[k],b=o.srs[k];if(!a||b.b>a.b||(b.b===a.b&&b.d>a.d)){srs[k]=b;n++}}
+ Object.assign(marks,o.mark||{});store.set('srs',srs);store.set('mark',marks);return n}
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))),dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
+function backupView(){
+ view('Sao lưu tiến độ',home);
+ add(app,el('p','muted','Tiến độ chỉ lưu trên trình duyệt của máy này. Muốn chuyển sang máy khác hoặc phòng khi xóa dữ liệu trình duyệt, hãy lưu file hoặc sao chép mã dưới đây rồi khôi phục ở máy kia.'));
+ add(app,btn('⬇️ Tải file tiến độ',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(backup())],{type:'application/json'}));a.download='on-thi-2026-tien-do.json';a.click()}));
+ const inp=el('input');inp.type='file';inp.accept='.json,application/json';inp.hidden=true;
+ inp.onchange=()=>{const f=inp.files[0];if(!f)return;f.text().then(t=>{try{alert(`Đã khôi phục ${restore(JSON.parse(t))} câu.`)}catch(e){alert('File không hợp lệ')}})};
+ add(app,inp,btn('⬆️ Khôi phục từ file',()=>inp.click(),'btn alt'));
+ const ta=el('textarea','code');ta.readOnly=true;ta.value=enc(backup());
+ add(app,el('h3','part','Hoặc dùng mã (gửi qua tin nhắn)'),ta,btn('📋 Sao chép mã',()=>{ta.select();(navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(()=>alert('Đã sao chép'),()=>{document.execCommand('copy');alert('Đã sao chép')})},'btn alt'),
+  btn('Dán mã để khôi phục',()=>{const s=prompt('Dán mã tiến độ vào đây');if(!s)return;try{alert(`Đã khôi phục ${restore(dec(s))} câu.`)}catch(e){alert('Mã không hợp lệ')}},'btn alt'))}
 function home(){
  stopTimer();exam=null;view('📚 Ôn thi 2026',null);
  add(app,el('p','muted','Chọn đối tượng ôn thi'));
- for(const k in G){group=k;const g=G[k];add(app,card(g.name,g.sub,pool(),g.color,()=>{group=k;groupHome()},g.icon))}
+ const keep=group;for(const k in G){group=k;const g=G[k];add(app,card(g.name,g.sub,pool(),g.color,()=>{group=k;groupHome()},g.icon))}group=keep;
  add(app,add(el('div','card warn'),el('h2',null,'Lưu ý khi ôn'),
   el('p',null,'Câu hỏi tự soạn từ tài liệu ôn tập, không phải đề thi chính thức và chưa được khoa/phòng thẩm định. Khi khác với văn bản đã ban hành thì theo văn bản.'),
   el('p',null,'Tụt huyết áp ở người lớn (phản vệ, bệnh cảnh 3): một bài giảng ghi giảm > 30%, bài khác ghi > 30 mmHg. App dùng > 30%.'),
   el('p',null,'Tài liệu An toàn người bệnh bản 2014 có trước Thông tư 43/2018/TT-BYT về phòng ngừa sự cố y khoa; nên đọc thêm quy trình báo cáo sự cố hiện hành của bệnh viện.'),
   el('p',null,'Đề thật theo KH 74 là chọn MỘT đáp án đúng nhất; câu chọn nhiều đáp án chỉ để ôn kỹ.')),
-  btn('Xóa tiến độ đã lưu',()=>{if(confirm('Xóa toàn bộ tiến độ trên máy này?')){stat={};store.set('stat',stat);home()}},'btn alt'));
+  add(el('div','card'),el('h2',null,'Cách app chọn câu'),
+  el('p',null,'Mỗi câu đi qua các mức: chưa làm → đúng 1 lần (hỏi lại sau 3 ngày) → đúng 2 lần liên tiếp (hỏi lại sau 7 ngày) → đúng 3 lần liên tiếp là đã thuộc. Làm sai ở mức nào cũng quay về đầu: hỏi lại ngay trong lượt và hôm sau.'),
+  el('p',null,'"Ôn hôm nay" trộn câu đến hạn ôn lại với số câu mới chia đều theo số ngày còn lại tới kỳ thi 08/01/2027, chừa 7 ngày cuối để ôn câu sai và thi thử.')),
+  btn('💾 Sao lưu / chuyển tiến độ sang máy khác',backupView,'btn alt'),
+  btn('Xóa tiến độ đã lưu',()=>{if(confirm('Xóa toàn bộ tiến độ trên máy này?')){srs={};marks={};today={d:0,n:{}};store.set('srs',srs);store.set('mark',marks);store.set('today',today);home()}},'btn alt'));
 }
 function groupHome(){
  stopTimer();exam=null;const g=G[group];view(g.name,home);
- const P=pool(),[done,bar]=progress(P),wrong=P.filter(q=>stat[key(q)]===0);
- add(app,add(el('div','card'),el('h2',null,'Tiến độ'),el('div',null,`Đã đúng ${done}/${P.length} câu · đang sai ${wrong.length} câu`),bar),
-  btn('📝 Thi thử 60 câu · 35 phút',startExam));
- const w=btn(`🔁 Làm lại câu sai (${wrong.length})`,()=>practice(shuffle(wrong),'Câu sai',groupHome),'btn alt');w.disabled=!wrong.length;add(app,w);
+ const P=pool(),[c,bar]=progress(P),p=plan(),wrong=P.filter(q=>box(q)===1||marks[key(q)]);
+ const todayN=Math.min(SESSION,p.due.length+p.newLeft);
+ const head=p.left>0?`Còn ${p.left} ngày đến kỳ thi (08–09/01/2027)`:'Đã đến ngày thi';
+ const pl=p.left>7?`Hôm nay: ${p.newLeft} câu mới + ${p.due.length} câu ôn lại`:`Giai đoạn nước rút: ${p.due.length} câu đến hạn ôn lại, nên làm câu sai và thi thử`;
+ add(app,add(el('div','card'),el('h2',null,head),el('div',null,pl),el('div','muted',`Đã thuộc ${c.m} · đang học ${c.l} · chưa làm ${c.u} / ${P.length} câu`),bar,
+  add(el('div','legend'),el('span','lg m','đã thuộc'),el('span','lg l','đang học'))));
+ const go=btn(todayN?`▶ Ôn hôm nay (${todayN} câu)`:'✅ Xong kế hoạch hôm nay',()=>studyToday());go.disabled=!todayN;add(app,go);
+ if(p.unseen.length)add(app,btn('➕ Làm thêm 20 câu mới',()=>practice(p.unseen.slice(0,20),'Câu mới',groupHome),'btn alt'));
+ add(app,btn('📝 Thi thử 60 câu · 35 phút',startExam,'btn alt'));
+ const w=btn(`🔁 Câu sai & đánh dấu (${wrong.length})`,()=>practice(prio(wrong),'Câu sai & đánh dấu',groupHome),'btn alt');w.disabled=!wrong.length;add(app,w);
  g.parts.forEach(([name,pct,items])=>{
   const h=el('h3','part');add(h,el('span',null,name),el('span','pct',pct));add(app,h);
   items.forEach(it=>{const [title,ts,note]=it;
    if(!ts.length)add(app,card(title,note,null,'var(--line)',null));
    else add(app,card(title,note,inTopics(ts),T[ts[0]][1],()=>ts.length>1?section(it):topicMenu(ts[0],groupHome)))})})
 }
+function studyToday(){const p=plan();practice(shuffle([...p.due,...p.unseen.slice(0,p.newLeft)].slice(0,SESSION)),'Ôn hôm nay',groupHome)}
 function section(it){
  const [title,ts,note]=it;view(title,groupHome);
  if(note)add(app,el('p','muted',note));
@@ -139,10 +194,11 @@ function section(it){
 }
 function topicMenu(t,up){
  view(T[t][0],up);
- const L=inTopics([t]),rest=L.filter(q=>stat[key(q)]!==1),again=()=>topicMenu(t,up);
+ const L=inTopics([t]),c=counts(L),rest=prio(L.filter(q=>box(q)<4)),again=()=>topicMenu(t,up);
  const order=l=>CATALOG.includes(t)?l:shuffle(l);
- add(app,el('p','muted',`${L.length} câu · còn ${rest.length} câu chưa đúng`));
- if(rest.length){add(app,btn(`Học 20 câu chưa thuộc`,()=>practice(shuffle(rest).slice(0,20),T[t][0],again)),btn(`Tất cả câu chưa thuộc (${rest.length})`,()=>practice(order(rest),T[t][0],again),'btn alt'))}
+ add(app,el('p','muted',`${L.length} câu · đã thuộc ${c.m} · đang học ${c.l} · chưa làm ${c.u}`));
+ if(rest.length){add(app,btn(`Học 20 câu ưu tiên`,()=>practice(shuffle(rest.slice(0,20)),T[t][0],again)),btn(`Tất cả câu chưa thuộc (${rest.length})`,()=>practice(CATALOG.includes(t)?L.filter(q=>box(q)<4):shuffle(rest),T[t][0],again),'btn alt'))}
+ else add(app,el('p',null,'Đã thuộc hết chủ đề này 🎉'));
  add(app,btn(`Làm lại cả chủ đề (${L.length})`,()=>practice(order(L),T[t][0],again),'btn alt'));
 }
 function question(q,order,chosen,reveal,onPick){
@@ -157,33 +213,39 @@ function question(q,order,chosen,reveal,onPick){
   add(box,b)});
  return box}
 const correct=(q,c)=>c.length===q.a.length&&q.a.every(x=>c.includes(x));
+function markBtn(q,redraw){return btn(marks[key(q)]?'★ Bỏ đánh dấu':'☆ Đánh dấu câu khó',()=>{toggleMark(q);redraw()},'btn alt')}
 function practice(list,title,up){
  let queue=list.slice(),n=0,right=0,total=list.length,retry=new Set();
  function show(){
-  if(n>=queue.length){view(title,up);add(app,add(el('div','card'),el('h2',null,'Xong lượt này'),el('div','score',`${right}/${total}`),el('p','muted','Số câu đúng ngay từ lần đầu.')),btn('Quay lại',up));return}
+  if(n>=queue.length){view(title,up);const c=counts(list);add(app,add(el('div','card'),el('h2',null,'Xong lượt này'),el('div','score',`${right}/${total}`),el('p','muted','Số câu đúng ngay từ lần đầu.'),el('p',null,`Trong lượt này: ${c.m} câu đã thuộc, ${c.x} câu cần ôn lại vào ngày mai.`)),btn('Quay lại',up));return}
   const q=queue[n],order=shuffle(q.o.map((_,i)=>i));let chosen=[],reveal=false;
   function draw(keep){
    const y=window.scrollY;view(title,up);if(keep)window.scrollTo(0,y);
-   add(app,el('p','muted',`Câu ${n+1}/${queue.length}${retry.has(n)?' · hỏi lại câu đã sai':''}`),question(q,order,chosen,reveal,oi=>{
+   const b=box(q),lv=['Câu mới','Đang sai','Đúng 1 lần','Đúng 2 lần','Đã thuộc'][b];
+   add(app,el('p','muted',`Câu ${n+1}/${queue.length} · ${retry.has(n)?'hỏi lại câu vừa sai':lv}`),question(q,order,chosen,reveal,oi=>{
     if(q.m){chosen=chosen.includes(oi)?chosen.filter(x=>x!==oi):[...chosen,oi];draw(true)}else{chosen=[oi];grade()}}));
    if(!reveal&&q.m){const b=btn('Trả lời',grade);b.disabled=!chosen.length;add(app,b)}
    if(reveal){const ok=correct(q,chosen);
     add(app,add(el('div','fb'+(ok?'':' no')),el('b',null,ok?'Đúng':'Chưa đúng'),el('div',null,q.e)));
-    const nx=btn('Câu tiếp ›',()=>{n++;show()});add(app,nx);nx.scrollIntoView({block:'nearest'})}
+    const nx=btn('Câu tiếp ›',()=>{n++;show()});add(app,nx,markBtn(q,()=>draw(true)));nx.scrollIntoView({block:'nearest'})}
   }
-  function grade(){reveal=true;const ok=correct(q,chosen);
-   if(!retry.has(n)&&ok)right++;
-   stat[key(q)]=ok?1:0;store.set('stat',stat);
+  function grade(){reveal=true;const ok=correct(q,chosen),first=!retry.has(n);
+   if(first&&ok)right++;
+   record(q,ok,first);
    if(!ok){const at=Math.min(queue.length,n+6);retry=new Set([...retry].map(i=>i>=at?i+1:i));queue.splice(at,0,q);retry.add(at)}
    draw(true)}
   draw()}
  show()}
 function startExam(){
- const inGroup=new Set(G[group].parts.flatMap(p=>p[2].flatMap(i=>i[1])));const P=pool().filter(q=>!q.m&&inGroup.has(q.t));
- const quota={hoachat:2,chuannl:3,vaitro:2,lanhdao:2,quytrinh:2,kynang:2,kehoach:1,kedon:4,icdkhoa:4,atnb:9,ksnk:5,pccc:6,pv:9,lat:5,cpr:6,tiem:6,ccdd:2,ccdn:2,ccdb:2,ccsot:2,cccg:2,cchm:2,ccshh:2,ccoac:2,icd:4,buongbenh:2,nhanluc:2,taisan:2,giamsat:2,daotao:2,daoduc:2,trainghiem:2,thuoc:8,vtyt:4,xe:3,tutruc:1,vtytdm:1};
- let pick=[];for(const t in quota)pick.push(...shuffle(P.filter(q=>q.t===t)).slice(0,quota[t]));
- if(pick.length<60){const used=new Set(pick);pick.push(...shuffle(P.filter(q=>!used.has(q)&&!CATALOG.includes(q.t))).slice(0,60-pick.length))}
- exam={list:shuffle(pick).slice(0,60).map(q=>({q,order:shuffle(q.o.map((_,i)=>i)),chosen:[]})),i:0,end:Date.now()+35*60000,done:false};
+ const P=pool().filter(q=>!q.m),used=new Set(),pick=[];
+ const parts=G[group].parts.map(([name,pct,items],pi)=>({pi,name,w:parseInt(pct),lists:items.map(it=>shuffle(P.filter(q=>it[1].includes(q.t)))).filter(l=>l.length)}));
+ const live=parts.filter(p=>p.lists.length),W=live.reduce((s,p)=>s+p.w,0);
+ const quota=live.map(p=>Math.floor(60*p.w/W));let rem=60-quota.reduce((a,b)=>a+b,0);
+ live.map((p,i)=>[60*p.w/W-quota[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([,i])=>{if(rem>0){quota[i]++;rem--}});
+ live.forEach((p,i)=>{let need=quota[i],idx=shuffle(p.lists.map((_,j)=>j)),k=0,stall=0;
+  while(need>0&&stall<idx.length){const L=p.lists[idx[k%idx.length]];k++;const q=L.find(x=>!used.has(x));if(q){used.add(q);pick.push({q,part:p.pi});need--;stall=0}else stall++}});
+ if(pick.length<60)shuffle(P.filter(q=>!used.has(q))).slice(0,60-pick.length).forEach(q=>{used.add(q);pick.push({q,part:-1})});
+ exam={list:shuffle(pick).map(x=>({q:x.q,part:x.part,order:shuffle(x.q.o.map((_,i)=>i)),chosen:[]})),i:0,end:Date.now()+35*60000,done:false,empty:parts.filter(p=>!p.lists.length).map(p=>p.name)};
  const run=()=>{const s=Math.max(0,Math.round((exam.end-Date.now())/1000));timerEl.textContent=`⏱ ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;if(!s)finish()};
  tick=setInterval(run,1000);run();examView()}
 function examView(keep){
@@ -196,11 +258,12 @@ function examView(keep){
 function finish(){
  stopTimer();const E=exam;E.done=true;view('Kết quả thi thử',groupHome);
  let r=0;const miss=[];
- E.list.forEach(it=>{const ok=correct(it.q,it.chosen);if(ok)r++;else miss.push(it);if(it.chosen.length){stat[key(it.q)]=ok?1:0}else stat[key(it.q)]=0});store.set('stat',stat);
+ const by={};E.list.forEach(it=>{const ok=correct(it.q,it.chosen);if(ok)r++;else miss.push(it);record(it.q,ok,true);const b=by[it.part]=by[it.part]||[0,0];b[1]++;if(ok)b[0]++});
  const s=r*10/E.list.length;
- add(app,add(el('div','card'),el('div','score',s.toFixed(1)),el('p',null,`Đúng ${r}/${E.list.length} câu. Mức đạt theo KH 74: ≥ 6 điểm (từ 3 năm công tác), ≥ 5 điểm (dưới 3 năm).`),el('p','muted','Cơ cấu câu của bài thi thử do app tự đặt, chỉ gồm những mục đã có câu hỏi, không đúng tỷ lệ điểm của KH 74.')),btn('Quay lại',groupHome));
+ add(app,add(el('div','card'),el('div','score',s.toFixed(1)),el('p',null,`Đúng ${r}/${E.list.length} câu. Mức đạt theo KH 74: ≥ 6 điểm (từ 3 năm công tác), ≥ 5 điểm (dưới 3 năm).`),el('p','muted','Số câu mỗi phần theo tỷ lệ KH 74'+(E.empty.length?`; phần chưa có câu hỏi (${E.empty.join(', ')}) được chia lại cho các phần còn lại.`:'.')+' Chỉ dùng câu một đáp án như đề thật.')),
+  add(el('div','card'),el('h2',null,'Theo từng phần'),...Object.keys(by).sort().map(k=>{const [a,b]=by[k];return el('div',null,`${k<0?'Bổ sung':G[group].parts[k][0]}: đúng ${a}/${b}`)})),btn('Quay lại',groupHome));
  if(miss.length)add(app,el('h3',null,`Xem lại ${miss.length} câu sai / bỏ trống`));
- miss.forEach(it=>{const c=add(el('div','card'),question(it.q,it.order,it.chosen,true));add(c,add(el('div','fb no'),el('div',null,it.q.e)));add(app,c)});
+ miss.forEach(it=>{const c=add(el('div','card'),question(it.q,it.order,it.chosen,true));const mb=()=>{const b=markBtn(it.q,()=>c.replaceChild(mb(),b));return b};add(c,add(el('div','fb no'),el('div',null,it.q.e)),mb());add(app,c)});
 }
 home();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
