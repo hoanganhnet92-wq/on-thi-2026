@@ -42,6 +42,7 @@ main{padding-top:12px;padding-bottom:calc(32px + env(safe-area-inset-bottom))}
 .topic small,.muted{color:var(--muted);font-size:13px}
 .bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:8px}
 .bar{display:flex}.bar i{display:block;height:100%;background:var(--ok)}.bar i.l{background:var(--accent);opacity:.35}
+summary{font-weight:700;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:8px}
 .legend{display:flex;gap:14px;margin-top:6px;font-size:12px;color:var(--muted)}.lg::before{content:'';display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}.lg.m::before{background:var(--ok)}.lg.l::before{background:var(--accent);opacity:.35}
 .code{width:100%;height:110px;font:12px monospace;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--card);color:var(--ink);margin-bottom:10px;word-break:break-all}
 .btn{display:block;width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--accent);background:var(--accent);color:var(--on-accent);font-weight:700;margin-bottom:10px;padding:8px 12px}
@@ -157,12 +158,12 @@ function home(){
  stopTimer();exam=null;view('📚 Ôn thi 2026',null);
  add(app,el('p','muted','Chọn đối tượng ôn thi'));
  const keep=group;for(const k in G){group=k;const g=G[k];add(app,card(g.name,g.sub,pool(),g.color,()=>{group=k;groupHome()},g.icon))}group=keep;
- add(app,add(el('div','card warn'),el('h2',null,'Lưu ý khi ôn'),
+ add(app,add(el('details','card warn'),el('summary',null,'Lưu ý khi ôn'),
   el('p',null,'Câu hỏi tự soạn từ tài liệu ôn tập, không phải đề thi chính thức và chưa được khoa/phòng thẩm định. Khi khác với văn bản đã ban hành thì theo văn bản.'),
   el('p',null,'Tụt huyết áp ở người lớn (phản vệ, bệnh cảnh 3): một bài giảng ghi giảm > 30%, bài khác ghi > 30 mmHg. App dùng > 30%.'),
   el('p',null,'Tài liệu An toàn người bệnh bản 2014 có trước Thông tư 43/2018/TT-BYT về phòng ngừa sự cố y khoa; nên đọc thêm quy trình báo cáo sự cố hiện hành của bệnh viện.'),
   el('p',null,'Đề thật theo KH 74 là chọn MỘT đáp án đúng nhất; câu chọn nhiều đáp án chỉ để ôn kỹ.')),
-  add(el('div','card'),el('h2',null,'Cách app chọn câu'),
+  add(el('details','card'),el('summary',null,'Cách app chọn câu'),
   el('p',null,'Mỗi câu đi qua các mức: chưa làm → đúng 1 lần (hỏi lại sau 3 ngày) → đúng 2 lần liên tiếp (hỏi lại sau 7 ngày) → đúng 3 lần liên tiếp là đã thuộc. Làm sai ở mức nào cũng quay về đầu: hỏi lại ngay trong lượt và hôm sau.'),
   el('p',null,'"Ôn hôm nay" trộn câu đến hạn ôn lại với số câu mới chia đều theo số ngày còn lại tới kỳ thi 08/01/2027, chừa 7 ngày cuối để ôn câu sai và thi thử.')),
   btn('💾 Sao lưu / chuyển tiến độ sang máy khác',backupView,'btn alt'),
