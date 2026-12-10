@@ -205,6 +205,7 @@ function topicMenu(t,up){
  add(app,el('p','muted',`${L.length} câu · đã thuộc ${c.m} · đang học ${c.l} · chưa làm ${c.u}`));
  if(rest.length){add(app,btn(`Học 20 câu ưu tiên`,()=>practice(shuffle(rest.slice(0,20)),T[t][0],again)),btn(`Tất cả câu chưa thuộc (${rest.length})`,()=>practice(CATALOG.includes(t)?L.filter(q=>box(q)<4):shuffle(rest),T[t][0],again),'btn alt'))}
  else add(app,el('p',null,'Đã thuộc hết chủ đề này 🎉'));
+ const wr=prio(L.filter(q=>box(q)===1));if(wr.length)add(app,btn(`🔁 Chỉ học câu sai (${wr.length})`,()=>practice(shuffle(wr),T[t][0]+' · câu sai',again),'btn alt'));
  add(app,btn(`Làm lại cả chủ đề (${L.length})`,()=>practice(order(L),T[t][0],again),'btn alt'));
 }
 function question(q,order,chosen,reveal,onPick){
