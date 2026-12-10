@@ -177,6 +177,7 @@ function groupHome(){
  const pl=p.left>7?`Hôm nay: ${p.newLeft} câu mới + ${p.due.length} câu ôn lại`:`Giai đoạn nước rút: ${p.due.length} câu đến hạn ôn lại, nên làm câu sai và thi thử`;
  add(app,add(el('div','card'),el('h2',null,head),el('div',null,pl),el('div','muted',`Đã thuộc ${c.m} · đang học ${c.l} · chưa làm ${c.u} / ${P.length} câu`),bar,
   add(el('div','legend'),el('span','lg m','đã thuộc'),el('span','lg l','đang học'))));
+ const ps=pendingSess();if(ps&&ps.group===group)add(app,btn(`⏯ Học tiếp: ${ps.title} (câu ${ps.n+1}/${ps.queue.length})`,()=>resume(ps)));
  const go=btn(todayN?`▶ Ôn hôm nay (${todayN} câu)`:'✅ Xong kế hoạch hôm nay',()=>studyToday());go.disabled=!todayN;add(app,go);
  if(p.unseen.length)add(app,btn('➕ Làm thêm 20 câu mới',()=>practice(p.unseen.slice(0,20),'Câu mới',groupHome),'btn alt'));
  add(app,btn('📝 Thi thử 60 câu · 35 phút',startExam,'btn alt'));
@@ -187,6 +188,10 @@ function groupHome(){
    if(!ts.length)add(app,card(title,note,null,'var(--line)',null));
    else add(app,card(title,note,inTopics(ts),T[ts[0]][1],()=>ts.length>1?section(it):topicMenu(ts[0],groupHome)))})})
 }
+function pendingSess(){const s=store.get('sess',null);if(!s||!s.queue||s.n>=s.queue.length||!G[s.group])return null;
+ const M=new Map(Q.map(q=>[key(q),q])),f=a=>a.map(k=>M.get(k)).filter(Boolean);
+ const queue=f(s.queue),list=f(s.list);if(!queue.length||s.n>=queue.length)return null;return {...s,queue,list}}
+function resume(s){group=s.group;practice(s.list,s.title,groupHome,s)}
 function studyToday(){const p=plan();practice(shuffle([...p.due,...p.unseen.slice(0,p.newLeft)].slice(0,SESSION)),'Ôn hôm nay',groupHome)}
 function section(it){
  const [title,ts,note]=it;view(title,groupHome);
@@ -215,11 +220,13 @@ function question(q,order,chosen,reveal,onPick){
  return box}
 const correct=(q,c)=>c.length===q.a.length&&q.a.every(x=>c.includes(x));
 function markBtn(q,redraw){return btn(marks[key(q)]?'★ Bỏ đánh dấu':'☆ Đánh dấu câu khó',()=>{toggleMark(q);redraw()},'btn alt')}
-function practice(list,title,up){
- let queue=list.slice(),n=0,right=0,total=list.length,retry=new Set();
+function saveSess(s){store.set('sess',s)}
+function practice(list,title,up,st){
+ let queue=st?st.queue:list.slice(),n=st?st.n:0,right=st?st.right:0,total=list.length,retry=new Set(st?st.retry:[]);
+ const save=i=>saveSess({group,title,list:list.map(key),queue:queue.map(key),n:i,right,retry:[...retry]});
  function show(){
-  if(n>=queue.length){view(title,up);const c=counts(list);add(app,add(el('div','card'),el('h2',null,'Xong lượt này'),el('div','score',`${right}/${total}`),el('p','muted','Số câu đúng ngay từ lần đầu.'),el('p',null,`Trong lượt này: ${c.m} câu đã thuộc, ${c.x} câu cần ôn lại vào ngày mai.`)),btn('Quay lại',up));return}
-  const q=queue[n],order=shuffle(q.o.map((_,i)=>i));let chosen=[],reveal=false;
+  if(n>=queue.length){saveSess(null);view(title,up);const c=counts(list);add(app,add(el('div','card'),el('h2',null,'Xong lượt này'),el('div','score',`${right}/${total}`),el('p','muted','Số câu đúng ngay từ lần đầu.'),el('p',null,`Trong lượt này: ${c.m} câu đã thuộc, ${c.x} câu cần ôn lại vào ngày mai.`)),btn('Quay lại',up));return}
+  const q=queue[n],order=shuffle(q.o.map((_,i)=>i));let chosen=[],reveal=false;save(n);
   function draw(keep){
    const y=window.scrollY;view(title,up);if(keep)window.scrollTo(0,y);
    const b=box(q),lv=['Câu mới','Đang sai','Đúng 1 lần','Đúng 2 lần','Đã thuộc'][b];
@@ -234,7 +241,7 @@ function practice(list,title,up){
    if(first&&ok)right++;
    record(q,ok,first);
    if(!ok){const at=Math.min(queue.length,n+6);retry=new Set([...retry].map(i=>i>=at?i+1:i));queue.splice(at,0,q);retry.add(at)}
-   draw(true)}
+   save(n+1);draw(true)}
   draw()}
  show()}
 function startExam(){
@@ -266,7 +273,7 @@ function finish(){
  if(miss.length)add(app,el('h3',null,`Xem lại ${miss.length} câu sai / bỏ trống`));
  miss.forEach(it=>{const c=add(el('div','card'),question(it.q,it.order,it.chosen,true));const mb=()=>{const b=markBtn(it.q,()=>c.replaceChild(mb(),b));return b};add(c,add(el('div','fb no'),el('div',null,it.q.e)),mb());add(app,c)});
 }
-home();
+{const s=pendingSess();if(s)resume(s);else home()}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
