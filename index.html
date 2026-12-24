@@ -101,6 +101,15 @@ const CATALOG=['xe','tutruc','vtytdm'];
 const app=document.getElementById('app'),timerEl=document.getElementById('timer');
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('ot26_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('ot26_'+k,JSON.stringify(v))}catch(e){}}};
 const hash=s=>{let x=0x811c9dc5;for(const c of s){x^=c.codePointAt(0);x=Math.imul(x,0x01000193)>>>0}return x.toString(36)};
+// Đề riêng: nạp từ file, chỉ nằm trong localStorage của máy này, không có trên GitHub
+const PRIV=store.get('priv',null);let privPart=null;
+function checkPriv(o){if(!o||o.loai!=='de-rieng'||!o.ten||!G[o.nhom]||!Array.isArray(o.chuDe)||!Array.isArray(o.cau)||!o.cau.length)throw Error('bad');
+ o.cau.forEach(c=>{if(!(c.t in o.chuDe)||typeof c.q!=='string'||!Array.isArray(c.o)||c.o.length<2||!(c.a in c.o))throw Error('bad')});return o}
+if(PRIV)try{checkPriv(PRIV);const have=new Set(Q.map(q=>q.q));
+ PRIV.chuDe.forEach((n,i)=>T['rieng'+i]=['[Riêng] '+n,'#5b6472']);
+ PRIV.cau.forEach(c=>{if(!have.has(c.q))Q.push({t:'rieng'+c.t,g:[PRIV.nhom],q:c.q,o:c.o,a:[c.a],e:c.e||'Theo bảng đáp án của đề.'})});
+ privPart=G[PRIV.nhom].parts.length;
+ G[PRIV.nhom].parts.push(['🔒 '+PRIV.ten,'0%',PRIV.chuDe.map((n,i)=>[n,['rieng'+i]])])}catch(e){privPart=null}
 Q.forEach(q=>q.k=hash(q.q));
 const key=q=>q.k;
 const DAY=()=>{const d=new Date();return Math.floor((d.getTime()-d.getTimezoneOffset()*6e4)/864e5)};
@@ -161,7 +170,20 @@ function backupView(){
  add(app,inp,btn('⬆️ Khôi phục từ file',()=>inp.click(),'btn alt'));
  const ta=el('textarea','code');ta.readOnly=true;ta.value=enc(backup());
  add(app,el('h3','part','Hoặc dùng mã (gửi qua tin nhắn)'),ta,btn('📋 Sao chép mã',()=>{ta.select();(navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(()=>alert('Đã sao chép'),()=>{document.execCommand('copy');alert('Đã sao chép')})},'btn alt'),
-  btn('Dán mã để khôi phục',()=>{const s=prompt('Dán mã tiến độ vào đây');if(!s)return;try{alert(`Đã khôi phục ${restore(dec(s))} câu.`)}catch(e){alert('Mã không hợp lệ')}},'btn alt'))}
+  btn('Dán mã để khôi phục',()=>{const s=prompt('Dán mã tiến độ vào đây');if(!s)return;try{alert(`Đã khôi phục ${restore(dec(s))} câu.`)}catch(e){alert('Mã không hợp lệ')}},'btn alt'),el('h3','part','Đề riêng'),btn('🔒 Nạp câu hỏi chỉ có trên máy này',privView,'btn alt'))}
+function privView(){
+ view('Đề riêng trên máy này',backupView);
+ add(app,el('p','muted','Câu hỏi nạp từ file chỉ lưu trên trình duyệt của máy này, người khác mở app không thấy. Xóa dữ liệu trình duyệt thì phải nạp lại file.'));
+ if(PRIV)add(app,add(el('div','card'),el('b',null,'🔒 '+PRIV.ten),el('div','muted',`${PRIV.cau.length} câu · mục ${G[PRIV.nhom]?.name||''}`)));
+ const inp=el('input');inp.type='file';inp.accept='.json,application/json';inp.hidden=true;
+ inp.onchange=()=>{const f=inp.files[0];if(!f)return;f.text().then(t=>{let o;try{o=checkPriv(JSON.parse(t))}catch(e){alert('File đề không hợp lệ');return}
+  store.set('priv',o);if(!store.get('priv',null)||store.get('priv',null).cau.length!==o.cau.length||store.get('priv',null).ten!==o.ten){alert('Trình duyệt không lưu được đề');return}
+  alert(`Đã nạp ${o.cau.length} câu. Vào mục ${G[o.nhom].name}, kéo xuống cuối.`);location.reload()})};
+ add(app,inp,btn(PRIV?'Thay bằng file khác':'⬆️ Nạp file đề',()=>inp.click()));
+ if(PRIV)add(app,btn('Xóa đề riêng khỏi máy này',()=>{if(confirm('Xóa đề riêng khỏi máy này?')){try{localStorage.removeItem('ot26_priv')}catch(e){}location.reload()}},'btn alt'))}
+function startPriv(){
+ const L=shuffle(Q.filter(q=>q.t.startsWith('rieng'))),min=PRIV.phut||L.length;
+ exam={list:L.map(q=>({q,part:privPart,order:shuffle(q.o.map((_,i)=>i)),chosen:[]})),i:0,end:Date.now()+min*60000,done:false,empty:[]};runExam()}
 function home(){
  stopTimer();exam=null;view('📚 Ôn thi 2026',null);
  add(app,el('p','muted','Chọn đối tượng ôn thi'));
@@ -191,7 +213,8 @@ function groupHome(){
  add(app,btn('📝 Thi thử 60 câu · 35 phút',startExam,'btn alt'));
  const w=btn(`🔁 Câu sai & đánh dấu (${wrong.length})`,()=>practice(prio(wrong),'Câu sai & đánh dấu',groupHome),'btn alt');w.disabled=!wrong.length;add(app,w);
  g.parts.forEach(([name,pct,items])=>{
-  const h=el('h3','part');add(h,el('span',null,name),el('span','pct',pct));add(app,h);
+  const h=el('h3','part');add(h,el('span',null,name),pct!=='0%'&&el('span','pct',pct));add(app,h);
+   if(pct==='0%')add(app,btn(`📝 Thi thử đề riêng · ${PRIV.phut||PRIV.cau.length} phút`,startPriv,'btn alt'));
   items.forEach(it=>{const [title,ts,note]=it;
    if(!ts.length)add(app,card(title,note,null,'var(--line)',null));
    else add(app,card(title,note,inTopics(ts),T[ts[0]][1],()=>ts.length>1?section(it):topicMenu(ts[0],groupHome)))})})
@@ -263,6 +286,8 @@ function startExam(){
   while(need>0&&stall<idx.length){const L=p.lists[idx[k%idx.length]];k++;const q=L.find(x=>!used.has(x));if(q){used.add(q);pick.push({q,part:p.pi});need--;stall=0}else stall++}});
  if(pick.length<60)shuffle(P.filter(q=>!used.has(q))).slice(0,60-pick.length).forEach(q=>{used.add(q);pick.push({q,part:-1})});
  exam={list:shuffle(pick).map(x=>({q:x.q,part:x.part,order:shuffle(x.q.o.map((_,i)=>i)),chosen:[]})),i:0,end:Date.now()+35*60000,done:false,empty:parts.filter(p=>!p.lists.length).map(p=>p.name)};
+ runExam()}
+function runExam(){
  const run=()=>{const s=Math.max(0,Math.round((exam.end-Date.now())/1000));timerEl.textContent=`⏱ ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;if(!s)finish()};
  tick=setInterval(run,1000);run();examView()}
 function examView(keep){
